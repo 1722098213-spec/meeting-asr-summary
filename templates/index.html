@@ -1,0 +1,1425 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能会议音频摘要系统</title>
+    <style>
+        /* ================= 1. 全局变量与基础重置 ================= */
+        :root{
+            --bg:#FAF4F1;
+            --surface:#FFFFFF;
+            --surface-2:#F7F2EF;
+            --line:#CEC8BE;
+            --line-soft:rgba(206,200,190,.6);
+            --text:#333333;
+            --muted:#666666;
+            --brand:#0E2955;
+            --brand-soft:rgba(14,41,85,.06);
+            --brand-solid:#0E2955;
+            --on-brand:#FFFFFF;
+            --warm:#B96D64;
+            --warm-soft:rgba(185,109,100,.10);
+            --sand:#A6958C;
+            --danger:#B96D64;
+            --radius:10px;
+            --sidebar-w:216px;
+            --gap:20px;
+        }
+        [data-theme="dark"]{
+            --bg:#0F1B2D;
+            --surface:#16263D;
+            --surface-2:#1B2E49;
+            --line:rgba(255,255,255,0.08);
+            --line-soft:rgba(255,255,255,0.06);
+            --text:#E5E7EB;
+            --muted:#9BA8BC;
+            --brand:#A9C6E8;
+            --brand-soft:rgba(169,198,232,.12);
+            --brand-solid:#2F4E7A;
+            --on-brand:#FFFFFF;
+            --warm:#C98A82;
+            --warm-soft:rgba(201,138,130,.14);
+            --sand:#8E9DB2;
+            --danger:#C98A82;
+        }
+
+        *{margin:0;padding:0;box-sizing:border-box;}
+        html,body{height:100%;}
+        body{
+            background:var(--bg);
+            color:var(--text);
+            font-family:"Microsoft Yahei","PingFang SC","Helvetica Neue",Arial,sans-serif;
+            font-size:14px;
+            line-height:1.6;
+            -webkit-font-smoothing:antialiased;
+        }
+        button{font-family:inherit;}
+        input,select,textarea{font-family:inherit;}
+        h1,h2,h3,h4{font-weight:600;color:var(--text);}
+        h4{font-size:14px;}
+        ::-webkit-scrollbar{width:8px;height:8px;}
+        ::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px;}
+        ::-webkit-scrollbar-track{background:transparent;}
+        .muted-sm{font-size:12px;color:var(--muted);}
+        mark{background:var(--brand-soft);color:var(--brand);border-radius:3px;padding:0 2px;}
+
+        /* ================= 2. 三栏布局框架 ================= */
+        .app{
+            display:grid;
+            grid-template-columns:var(--sidebar-w) minmax(0,1fr);
+            min-height:100vh;
+        }
+
+        /* 左侧固定导航 */
+        .sidebar{
+            position:sticky;
+            top:0;
+            height:100vh;
+            display:flex;
+            flex-direction:column;
+            padding:20px 14px 16px;
+            background:var(--surface);
+            border-right:1px solid var(--line-soft);
+            z-index:40;
+        }
+        .brand{display:flex;align-items:center;gap:10px;padding:2px 6px 0;}
+        .brand-mark{
+            width:30px;height:30px;border-radius:8px;flex:none;
+            background:var(--brand-solid);color:var(--on-brand);
+            display:flex;align-items:center;justify-content:center;
+            font-size:14px;font-weight:600;
+        }
+        .brand-title{font-size:14px;font-weight:600;line-height:1.3;}
+        .brand-sub{font-size:11.5px;color:var(--muted);line-height:1.4;}
+
+        .nav{display:flex;flex-direction:column;gap:4px;margin-top:24px;}
+        .nav-item{
+            display:flex;align-items:center;
+            height:40px;padding:0 12px;
+            border:none;border-left:2px solid transparent;border-radius:8px;
+            background:transparent;color:var(--muted);
+            font-size:14px;text-align:left;cursor:pointer;
+            transition:background .18s,color .18s,border-color .18s;
+        }
+        .nav-item:hover{background:var(--brand-soft);color:var(--brand);}
+        .nav-item.active{
+            background:var(--brand-soft);color:var(--brand);
+            border-left-color:var(--brand);font-weight:600;
+        }
+
+        .sidebar-foot{
+            margin-top:auto;padding-top:14px;
+            border-top:1px solid var(--line-soft);
+        }
+        .theme-toggle{
+            display:flex;align-items:center;justify-content:space-between;gap:10px;
+            width:100%;height:40px;padding:0 12px;
+            border:1px solid var(--line);border-radius:8px;
+            background:transparent;color:var(--muted);
+            font-size:13px;cursor:pointer;
+            transition:border-color .18s,color .18s;
+        }
+        .theme-toggle:hover{border-color:var(--brand);color:var(--brand);}
+        .switch{
+            position:relative;width:34px;height:18px;flex:none;
+            border-radius:999px;background:var(--line);
+            transition:background .22s;
+        }
+        .switch::after{
+            content:"";position:absolute;left:2px;top:2px;
+            width:14px;height:14px;border-radius:50%;
+            background:var(--surface);
+            transition:transform .22s;
+        }
+        [data-theme="dark"] .switch{background:var(--brand-solid);}
+        [data-theme="dark"] .switch::after{transform:translateX(16px);}
+
+        /* 主区域 */
+        .main{display:flex;flex-direction:column;min-width:0;}
+
+        /* 顶部通栏 */
+        .topbar{
+            position:sticky;top:0;z-index:30;
+            display:flex;align-items:center;gap:14px;
+            height:64px;padding:0 24px;
+            background:var(--bg);
+            border-bottom:1px solid var(--line-soft);
+        }
+        .icon-btn{
+            display:none;align-items:center;justify-content:center;
+            width:34px;height:34px;flex:none;
+            border:1px solid var(--line);border-radius:8px;
+            background:transparent;color:var(--text);
+            font-size:16px;cursor:pointer;
+            transition:border-color .18s,color .18s;
+        }
+        .icon-btn:hover{border-color:var(--brand);color:var(--brand);}
+        .meeting-box{min-width:0;}
+        .meeting-label{font-size:11.5px;color:var(--muted);letter-spacing:.4px;}
+        .meeting-title{
+            font-size:15px;font-weight:600;color:var(--text);
+            max-width:460px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+        }
+        .topbar-actions{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+        .btn-group{display:flex;gap:8px;padding-left:12px;border-left:1px solid var(--line-soft);}
+
+        /* 内容三栏（左导航已占一列，这里中间 + 右侧） */
+        .content{
+            display:grid;
+            grid-template-columns:minmax(0,1fr) 336px;
+            gap:var(--gap);
+            padding:20px 24px 28px;
+            align-items:start;
+        }
+        .main-col{display:flex;flex-direction:column;gap:var(--gap);min-width:0;}
+        .view{display:none;}
+        .view.active{display:block;}
+
+        /* ================= 3. 通用组件 ================= */
+        .card{
+            background:var(--surface);
+            border:1px solid var(--line-soft);
+            border-radius:var(--radius);
+            padding:18px 20px;
+        }
+        .card-head{
+            display:flex;align-items:center;justify-content:space-between;
+            gap:12px;margin-bottom:16px;flex-wrap:wrap;
+        }
+        .card-head h2,.card-head h3{font-size:15px;font-weight:600;}
+
+        /* 按钮 */
+        .btn{
+            display:inline-flex;align-items:center;justify-content:center;gap:6px;
+            height:38px;padding:0 16px;
+            border:1px solid transparent;border-radius:8px;
+            background:var(--surface-2);color:var(--text);
+            font-size:14px;white-space:nowrap;cursor:pointer;
+            transition:background .18s,border-color .18s,color .18s,opacity .18s;
+        }
+        .btn:hover{background:var(--brand-soft);}
+        .btn:active{transform:translateY(1px);}
+        .btn-primary{background:var(--brand-solid);color:var(--on-brand);}
+        .btn-primary:hover{background:var(--brand-solid);opacity:.88;}
+        .btn-primary:disabled{opacity:.45;cursor:not-allowed;}
+        .btn-outline{background:transparent;border-color:var(--line);color:var(--text);}
+        .btn-outline:hover{background:var(--brand-soft);border-color:var(--brand);color:var(--brand);}
+        .btn-ghost{background:transparent;color:var(--muted);}
+        .btn-ghost:hover{background:var(--brand-soft);color:var(--brand);}
+        .btn-danger{background:transparent;border-color:var(--line);color:var(--danger);}
+        .btn-danger:hover{background:var(--warm-soft);border-color:var(--danger);color:var(--danger);}
+        .btn-sm{height:32px;padding:0 12px;font-size:13px;border-radius:7px;}
+        .link-btn{
+            padding:2px 6px;border:none;border-radius:5px;
+            background:transparent;color:var(--brand);
+            font-size:13px;cursor:pointer;
+            transition:background .18s,color .18s;
+        }
+        .link-btn:hover{background:var(--brand-soft);}
+        .link-btn.danger{color:var(--danger);}
+        .link-btn.danger:hover{background:var(--warm-soft);}
+
+        /* 下拉与输入 */
+        .select{
+            height:38px;padding:0 12px;
+            border:1px solid var(--line);border-radius:8px;
+            background:var(--surface);color:var(--text);
+            font-size:13.5px;cursor:pointer;
+            transition:border-color .18s,box-shadow .18s;
+        }
+        .select:hover{border-color:var(--brand);}
+        .select:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft);}
+        .select.xs{height:32px;font-size:13px;border-radius:7px;}
+
+        /* Tab */
+        .tabs{display:flex;gap:4px;border-bottom:1px solid var(--line-soft);margin-bottom:18px;}
+        .tab-item{
+            padding:9px 18px;
+            border-bottom:2px solid transparent;margin-bottom:-1px;
+            color:var(--muted);font-size:14px;cursor:pointer;
+            transition:color .18s,border-color .18s;
+        }
+        .tab-item:hover{color:var(--text);}
+        .tab-item.active{color:var(--brand);border-bottom-color:var(--brand);font-weight:600;}
+        .tab-content{display:none;}
+        .tab-content.active{display:block;}
+
+        /* 文件上传 */
+        .upload-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;}
+        .file-input{
+            flex:1 1 280px;min-width:220px;
+            padding:4px 0;border:none;
+            background:transparent;color:var(--muted);
+            font-size:13px;cursor:pointer;
+        }
+        .file-input:focus{outline:none;}
+        .file-input::file-selector-button{
+            height:34px;padding:0 14px;margin-right:12px;
+            border:1px solid var(--line);border-radius:7px;
+            background:var(--surface);color:var(--brand);
+            font-size:13px;cursor:pointer;
+            transition:background .18s,border-color .18s;
+        }
+        .file-input::file-selector-button:hover{background:var(--brand-soft);border-color:var(--brand);}
+        .file-info{
+            margin-top:12px;font-size:13px;color:var(--muted);
+        }
+        .file-info:empty{display:none;}
+        .field-note{
+            margin-top:10px;font-size:12px;color:var(--muted);
+        }
+
+        /* 录音区 */
+        .record-panel{display:flex;flex-direction:column;align-items:center;gap:12px;padding:18px 0 6px;}
+        .record-panel .btn-record{height:44px;padding:0 28px;background:var(--brand-solid);color:var(--on-brand);}
+        .record-panel .btn-record:hover{opacity:.9;background:var(--brand-solid);}
+        .record-panel .btn-record.stop{background:var(--warm);}
+        .record-panel .btn-record.paused{background:var(--sand);}
+        .record-tip{font-size:13px;color:var(--muted);text-align:center;}
+        .recording{color:var(--warm);font-weight:600;}
+
+        /* 加载与报错 */
+        .loading{display:none;align-items:center;gap:10px;margin-top:14px;font-size:13px;color:var(--muted);}
+        .loading.active{display:flex;}
+        .spinner{
+            width:16px;height:16px;flex:none;
+            border:2px solid var(--line);border-top-color:var(--brand);
+            border-radius:50%;animation:spin .8s linear infinite;
+        }
+        @keyframes spin{to{transform:rotate(360deg);}}
+        .error-tip{
+            display:none;margin-top:14px;padding:10px 12px;
+            border:1px solid var(--line-soft);border-radius:8px;
+            background:var(--warm-soft);color:var(--danger);
+            font-size:13px;
+        }
+        .error-tip.active{display:block;}
+
+        /* ================= 4. 中间：转写文本区 ================= */
+        .transcript-card{padding:18px 20px 20px;}
+        .pane{display:none;}
+        .pane.active{display:block;}
+        .result-content{
+            padding:14px 16px;
+            border:1px solid var(--line-soft);border-radius:8px;
+            background:var(--surface-2);color:var(--text);
+            font-size:13.5px;line-height:1.85;
+            white-space:pre-wrap;word-break:break-word;
+            min-height:120px;max-height:440px;overflow-y:auto;
+        }
+        #liveTranscript{min-height:220px;max-height:420px;}
+        #transcript{min-height:220px;max-height:420px;}
+        #transcript:empty::before,
+        #liveTranscript:empty::before{
+            content:attr(data-placeholder);
+            color:var(--muted);font-size:12.5px;line-height:1.8;
+        }
+        .pane-tools{display:flex;gap:6px;align-items:center;}
+
+        /* ================= 5. 右侧四张卡片 ================= */
+        .rail{display:flex;flex-direction:column;gap:14px;position:sticky;top:84px;}
+        #resultCard{display:flex !important;flex-direction:column;gap:14px;}
+        .mini{padding:16px 18px;}
+        .mini-head{
+            display:flex;align-items:center;justify-content:space-between;
+            gap:10px;margin-bottom:12px;
+        }
+        .mini-head h3{font-size:13.5px;font-weight:600;letter-spacing:.2px;}
+        .mini-foot{
+            display:flex;align-items:center;gap:8px;
+            margin-top:12px;padding-top:12px;
+            border-top:1px solid var(--line-soft);
+        }
+        .mini-foot .select{flex:1;}
+        #summary{max-height:220px;min-height:70px;font-size:13px;}
+        #summary:empty::before{
+            content:"生成后显示会议摘要";
+            color:var(--muted);font-size:12.5px;
+        }
+        .todo-list{
+            display:flex;flex-direction:column;gap:8px;
+            max-height:200px;overflow-y:auto;
+            list-style:none;font-size:13px;color:var(--text);
+        }
+        .todo-list li{
+            position:relative;padding:9px 12px 9px 30px;
+            border:1px solid var(--line-soft);border-radius:8px;
+            background:var(--surface-2);line-height:1.6;
+        }
+        .todo-list li::before{
+            content:"";position:absolute;left:12px;top:15px;
+            width:7px;height:7px;border-radius:2px;background:var(--warm);
+        }
+        .chip-wrap{display:flex;flex-wrap:wrap;gap:8px;}
+        .chip{
+            display:inline-flex;align-items:center;gap:6px;
+            padding:5px 10px;
+            border:1px solid var(--line);border-radius:999px;
+            background:var(--surface-2);color:var(--text);
+            font-size:12.5px;cursor:default;
+            transition:border-color .18s,color .18s;
+        }
+        .chip:hover{border-color:var(--brand);color:var(--brand);}
+        .chip b{font-size:11px;font-weight:600;color:var(--muted);}
+        .stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;}
+        .stat-item{
+            padding:12px;
+            border:1px solid var(--line-soft);border-radius:8px;
+            background:var(--surface-2);
+        }
+        .stat-item .num{font-size:20px;font-weight:600;color:var(--brand);line-height:1.2;}
+        .stat-item .label{font-size:12px;color:var(--muted);margin-top:4px;}
+
+        /* ================= 6. 历史会议与设置 ================= */
+        .search-box{
+            width:100%;height:38px;padding:0 12px;
+            border:1px solid var(--line);border-radius:8px;
+            background:var(--surface);color:var(--text);
+            font-size:13.5px;margin-bottom:14px;
+            transition:border-color .18s,box-shadow .18s;
+        }
+        .search-box::placeholder{color:var(--muted);}
+        .search-box:hover{border-color:var(--brand);}
+        .search-box:focus{outline:none;border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft);}
+        .history-list{
+            display:flex;flex-direction:column;gap:10px;
+            max-height:calc(100vh - 280px);overflow-y:auto;
+        }
+        .history-item{
+            position:relative;padding:14px 16px;
+            border:1px solid var(--line-soft);border-radius:9px;
+            background:var(--surface);cursor:pointer;
+            transition:border-color .18s,background .18s;
+        }
+        .history-item:hover{border-color:var(--brand);background:var(--surface-2);}
+        .history-item .topic{
+            padding-right:26px;font-size:14px;font-weight:600;color:var(--text);
+        }
+        .history-item .meta{margin-top:4px;font-size:12px;color:var(--muted);}
+        .history-item .preview{
+            margin-top:8px;font-size:12.5px;color:var(--muted);line-height:1.65;
+            display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+            overflow:hidden;
+        }
+        .del-btn{
+            position:absolute;right:8px;top:8px;
+            width:22px;height:22px;
+            border:none;border-radius:6px;
+            background:transparent;color:var(--muted);
+            font-size:15px;line-height:1;cursor:pointer;
+            transition:background .18s,color .18s;
+        }
+        .del-btn:hover{background:var(--warm-soft);color:var(--danger);}
+        .history-empty{padding:32px 0;text-align:center;color:var(--muted);font-size:13px;}
+
+        .setting-row{
+            display:flex;align-items:center;justify-content:space-between;gap:16px;
+            padding:16px 0;border-bottom:1px solid var(--line-soft);
+        }
+        .setting-row:last-child{border-bottom:none;padding-bottom:0;}
+        .setting-row strong{display:block;margin-bottom:4px;font-size:14px;font-weight:600;}
+        .setting-row p{font-size:13px;color:var(--muted);line-height:1.7;}
+
+        /* 移动端遮罩 */
+        .sidebar-mask{
+            display:none;position:fixed;inset:0;
+            background:rgba(14,41,85,.28);z-index:50;
+        }
+        .sidebar-mask.active{display:block;}
+
+        /* ================= 7. 响应式 ================= */
+        @media (max-width:1240px){
+            .content{grid-template-columns:minmax(0,1fr);}
+            .rail{position:static;display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+            #resultCard{display:grid !important;grid-template-columns:1fr 1fr;gap:14px;}
+            .history-list{max-height:520px;}
+        }
+        @media (max-width:900px){
+            .app{grid-template-columns:1fr;}
+            .sidebar{
+                position:fixed;left:0;top:0;bottom:0;
+                width:240px;height:100vh;
+                transform:translateX(-100%);
+                transition:transform .25s ease;
+            }
+            .sidebar.open{transform:translateX(0);}
+            .icon-btn.menu-btn{display:inline-flex;}
+            .topbar{height:auto;min-height:60px;padding:10px 16px;gap:10px;}
+            .meeting-title{max-width:200px;font-size:14px;}
+            .content{padding:16px;gap:16px;}
+            .rail,#resultCard{grid-template-columns:1fr;}
+            .btn-group{padding-left:0;border-left:none;}
+            .topbar-actions .btn-sm{height:30px;padding:0 10px;font-size:12.5px;}
+            .tabs{gap:0;}
+            .tab-item{padding:9px 14px;}
+            .result-content,#transcript,#liveTranscript{max-height:320px;}
+        }
+        @media (max-width:520px){
+            .upload-bar{flex-direction:column;align-items:stretch;}
+            .upload-bar .btn,.upload-bar .select{width:100%;}
+            .stats-grid{grid-template-columns:1fr;}
+        }
+    </style>
+</head>
+<body>
+<div class="app">
+    <!-- 左侧固定侧边导航 -->
+    <aside class="sidebar" id="sidebar">
+        <div class="brand">
+            <div class="brand-mark">会</div>
+            <div>
+                <div class="brand-title">智能会议</div>
+                <div class="brand-sub">音频摘要系统</div>
+            </div>
+        </div>
+
+        <nav class="nav">
+            <button class="nav-item active" data-view="new" onclick="switchView('new')">新建会议</button>
+            <button class="nav-item" data-view="history" onclick="switchView('history')">历史会议</button>
+            <button class="nav-item" data-view="settings" onclick="switchView('settings')">设置</button>
+        </nav>
+
+        <div class="sidebar-foot">
+            <button class="theme-toggle" id="themeToggle" onclick="toggleTheme()">
+                <span class="theme-label">深色模式</span>
+                <span class="switch"></span>
+            </button>
+        </div>
+    </aside>
+    <div class="sidebar-mask" id="sidebarMask" onclick="closeSidebar()"></div>
+
+    <div class="main">
+        <!-- 顶部通栏 -->
+        <header class="topbar">
+            <button class="icon-btn menu-btn" onclick="toggleSidebar()">☰</button>
+            <div class="meeting-box">
+                <div class="meeting-label">当前会议</div>
+                <h1 class="meeting-title" id="meetingTitle">未命名会议</h1>
+            </div>
+            <div class="topbar-actions">
+                <button class="btn btn-ghost btn-sm" onclick="saveCurrentMeeting()">保存</button>
+                <div class="btn-group">
+                    <button class="btn btn-outline btn-sm" onclick="exportTxt()">导出 TXT</button>
+                    <button class="btn btn-outline btn-sm" onclick="exportMd()">导出 Markdown</button>
+                </div>
+            </div>
+        </header>
+
+        <div class="content">
+            <div class="main-col">
+                <!-- 视图：新建会议 -->
+                <div class="view active" id="view-new">
+                    <div class="card">
+                        <div class="tabs">
+                            <div class="tab-item active" data-tab="file">文件上传</div>
+                            <div class="tab-item" data-tab="mic">实时录音</div>
+                        </div>
+
+                        <!-- 文件上传模式 -->
+                        <div class="tab-content active" id="tab-file">
+                            <div class="upload-bar">
+                                <input type="file" class="file-input" id="audioFile" accept="audio/*" onchange="showFileInfo()">
+                                <select class="select" id="lengthLevel">
+                                    <option value="short">简略摘要</option>
+                                    <option value="normal" selected>正常摘要</option>
+                                    <option value="long">详细摘要</option>
+                                </select>
+                                <button class="btn btn-primary" id="submitBtn" onclick="upload()">开始解析</button>
+                            </div>
+                            <div class="file-info" id="fileInfo"></div>
+                            <div class="field-note">支持 mp3、wav、m4a、aac、flac，单个文件不超过 50MB。</div>
+                        </div>
+
+                        <!-- 实时录音模式 -->
+                        <div class="tab-content" id="tab-mic">
+                            <div class="record-panel">
+                                <div style="display:flex;gap:10px;">
+                                    <button class="btn btn-record" id="recordBtn" onclick="toggleRecord()">开始录音</button>
+                                    <button class="btn btn-outline" id="pauseBtn" onclick="togglePause()" disabled>暂停</button>
+                                </div>
+                                <div class="record-tip" id="recordTip">点击按钮开始麦克风实时识别</div>
+                            </div>
+                            <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px;padding-top:16px;border-top:1px solid var(--line-soft);">
+                                <select class="select" id="micLengthLevel">
+                                    <option value="short">简略摘要</option>
+                                    <option value="normal" selected>正常摘要</option>
+                                    <option value="long">详细摘要</option>
+                                </select>
+                                <button class="btn btn-outline" onclick="genSummaryFromLive()">生成会议摘要</button>
+                            </div>
+                        </div>
+
+                        <div class="loading" id="loading">
+                            <span class="spinner"></span>
+                            <span id="loadingText">正在处理...</span>
+                        </div>
+                        <div class="error-tip" id="errorTip"></div>
+                    </div>
+
+                    <!-- 转写文本区 -->
+                    <div class="card transcript-card" style="margin-top:20px;">
+                        <div class="card-head">
+                            <h2>转写文本</h2>
+                            <div class="pane-tools" id="paneToolsFile">
+                                <button class="link-btn" onclick="copyText('transcript')">复制</button>
+                                <button class="link-btn danger" onclick="clearCurrentTranscript()">清除</button>
+                            </div>
+                            <div class="pane-tools" id="paneToolsLive" style="display:none;">
+                                <button class="link-btn" onclick="copyText('liveTranscript')">复制</button>
+                                <button class="link-btn danger" onclick="clearLiveText()">清除</button>
+                            </div>
+                        </div>
+
+                        <div class="pane active" id="pane-file">
+                            <div class="result-content" id="transcript" data-placeholder="选择音频文件并点击“开始解析”，转写文本会显示在这里。"></div>
+                        </div>
+                        <div class="pane" id="pane-live">
+                            <div class="result-content" id="liveTranscript" data-placeholder="点击“开始录音”，说出的话会实时转写在这里。"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 视图：历史会议 -->
+                <div class="view" id="view-history">
+                    <div class="card">
+                        <div class="card-head">
+                            <h2>历史会议</h2>
+                            <button class="btn btn-danger btn-sm" onclick="clearAllHistory()">清空</button>
+                        </div>
+                        <input type="text" class="search-box" id="searchInput" placeholder="搜索会议主题、转写原文或摘要..." oninput="filterHistory()">
+                        <div class="history-list" id="historyList">
+                            <div class="history-empty">暂无历史记录</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 视图：设置 -->
+                <div class="view" id="view-settings">
+                    <div class="card">
+                        <div class="card-head">
+                            <h2>设置</h2>
+                        </div>
+                        <div class="setting-row">
+                            <div>
+                                <strong>界面主题</strong>
+                                <p>浅色适合白天与投屏演示，深色适合暗光环境。</p>
+                            </div>
+                            <button class="btn btn-outline btn-sm" onclick="toggleTheme()">切换主题</button>
+                        </div>
+                        <div class="setting-row">
+                            <div>
+                                <strong>音频文件限制</strong>
+                                <p>支持 mp3、wav、m4a、aac、flac，单个文件不超过 50MB。</p>
+                            </div>
+                        </div>
+                        <div class="setting-row">
+                            <div>
+                                <strong>历史记录存储</strong>
+                                <p>保存在本地 history.json 中，最多保留最近 50 条会议记录。</p>
+                            </div>
+                        </div>
+                        <div class="setting-row">
+                            <div>
+                                <strong>识别与摘要</strong>
+                                <p>语音识别使用 Fun-ASR 实时接口，摘要与待办事项由通义千问生成。</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧边栏：四张卡片 -->
+            <aside class="rail">
+                <div id="resultCard">
+                    <section class="card mini">
+                        <div class="mini-head">
+                            <h3>会议摘要</h3>
+                            <button class="link-btn" onclick="copyText('summary')">复制</button>
+                        </div>
+                        <div class="result-content" id="summary"></div>
+                        <div class="mini-foot">
+                            <select class="select xs" id="reLengthLevel">
+                                <option value="short">简略</option>
+                                <option value="normal" selected>正常</option>
+                                <option value="long">详细</option>
+                            </select>
+                            <button class="link-btn" onclick="regenerateSummary()">重新生成</button>
+                        </div>
+                    </section>
+
+                    <section class="card mini">
+                        <div class="mini-head">
+                            <h3>待办事项</h3>
+                            <button class="link-btn" onclick="copyText('todos')">复制</button>
+                        </div>
+                        <ul class="todo-list" id="todoList"></ul>
+                    </section>
+
+                    <section class="card mini">
+                        <div class="mini-head">
+                            <h3>关键词</h3>
+                            <span class="muted-sm">自动提取</span>
+                        </div>
+                        <div class="chip-wrap" id="keywordList">
+                            <span class="muted-sm">生成摘要后自动提取关键词</span>
+                        </div>
+                    </section>
+
+                    <section class="card mini">
+                        <div class="mini-head">
+                            <h3>会议统计</h3>
+                        </div>
+                        <div class="stats-grid">
+                            <div class="stat-item">
+                                <div class="num" id="statDuration">0</div>
+                                <div class="label">音频时长(秒)</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="num" id="statAsr">0</div>
+                                <div class="label">识别耗时(秒)</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="num" id="statSummary">0</div>
+                                <div class="label">摘要耗时(秒)</div>
+                            </div>
+                            <div class="stat-item">
+                                <div class="num" id="statTotal">0</div>
+                                <div class="label">总耗时(秒)</div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </aside>
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<script>
+let currentResult = null;
+let socket = null;
+let isRecording = false;
+let isPaused = false;
+let mediaRecorder = null;
+let audioContext = null;
+let actualSampleRate = 16000;
+let liveFullText = "";
+let livePartialText = "";
+
+// Tab切换
+document.querySelectorAll(".tab-item").forEach(tab => {
+    tab.addEventListener("click", () => {
+        document.querySelectorAll(".tab-item").forEach(t => t.classList.remove("active"));
+        document.querySelectorAll(".tab-content").forEach(c => c.classList.remove("active"));
+        tab.classList.add("active");
+        document.getElementById("tab-" + tab.dataset.tab).classList.add("active");
+    });
+});
+
+// ========== 文件上传模式 ==========
+function showFileInfo(){
+    const file = document.getElementById("audioFile").files[0];
+    if(!file){
+        document.getElementById("fileInfo").innerText = "";
+        return;
+    }
+    const size = (file.size / 1024 / 1024).toFixed(2);
+    document.getElementById("fileInfo").innerText = `文件名：${file.name} | 大小：${size} MB`;
+}
+
+async function upload(){
+    const file = document.getElementById("audioFile").files[0];
+    if(!file){ showError("请先选择音频文件"); return; }
+
+    const ext = file.name.split(".").pop().toLowerCase();
+    const allow = ["mp3","wav","m4a","aac","flac"];
+    if(!allow.includes(ext)){
+        showError("不支持的音频格式");
+        return;
+    }
+    if(file.size > 50 * 1024 * 1024){
+        showError("文件不能超过50MB");
+        return;
+    }
+
+    hideError();
+    document.getElementById("loading").classList.add("active");
+    document.getElementById("submitBtn").disabled = true;
+    document.getElementById("resultCard").style.display = "none";
+
+    const fd = new FormData();
+    fd.append("audio", file);
+    fd.append("length", document.getElementById("lengthLevel").value);
+
+    try{
+        const res = await fetch("/upload", {method:"POST", body:fd});
+        const data = await res.json();
+        if(data.code !== 200){ showError("处理失败：" + data.msg); return; }
+
+        currentResult = data;
+        renderResult(data);
+        loadHistory();
+    }catch(e){
+        showError("网络异常：" + e.message);
+    }finally{
+        document.getElementById("loading").classList.remove("active");
+        document.getElementById("submitBtn").disabled = false;
+    }
+}
+
+// ========== 实时录音模式 ==========
+function toggleRecord(){
+    if(!isRecording){
+        startRecord();
+    }else{
+        stopRecord();
+    }
+}
+
+function togglePause(){
+    if(!isRecording) return;
+    isPaused = !isPaused;
+    const pauseBtn = document.getElementById("pauseBtn");
+    const tip = document.getElementById("recordTip");
+    pauseBtn.innerText = isPaused ? "继续" : "暂停";
+    document.getElementById("recordBtn").classList.toggle("paused", isPaused);
+    tip.innerHTML = isPaused
+        ? '<span style="color:#fa8c16;font-weight:600;">已暂停，点击“继续”恢复识别</span>'
+        : '<span class="recording">● 正在录音，边说边转写...</span>';
+}
+
+function downsampleBuffer(buffer, inRate, outRate){
+    if(inRate === outRate) return buffer;
+    const ratio = inRate / outRate;
+    const newLength = Math.round(buffer.length / ratio);
+    const result = new Float32Array(newLength);
+    let offsetResult = 0;
+    let offsetBuffer = 0;
+
+    while(offsetResult < newLength){
+        const nextOffsetBuffer = Math.round((offsetResult + 1) * ratio);
+        let sum = 0;
+        let count = 0;
+        for(let i = offsetBuffer; i < nextOffsetBuffer && i < buffer.length; i++){
+            sum += buffer[i];
+            count++;
+        }
+        result[offsetResult] = count ? sum / count : 0;
+        offsetResult++;
+        offsetBuffer = nextOffsetBuffer;
+    }
+    return result;
+}
+
+function floatTo16PCM(float32Array){
+    const buffer = new ArrayBuffer(float32Array.length * 2);
+    const view = new DataView(buffer);
+    for(let i = 0; i < float32Array.length; i++){
+        const s = Math.max(-1, Math.min(1, float32Array[i]));
+        view.setInt16(i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    }
+    return buffer;
+}
+
+function arrayBufferToBase64(buffer){
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    const chunkSize = 0x8000;
+    for(let i = 0; i < bytes.length; i += chunkSize){
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(binary);
+}
+
+async function startRecord(){
+    try {
+        if(!socket || !socket.connected){
+            socket = io();
+            socket.on('asr_result', handleAsrResult);
+            socket.on('asr_error', (data) => showError("实时识别错误：" + (data.msg || "未知错误")));
+            socket.on('asr_completed', (data) => {
+                if(data.full_text){
+                    liveFullText = data.full_text;
+                    livePartialText = "";
+                    document.getElementById("liveTranscript").innerText = liveFullText;
+                }
+            });
+            socket.on('asr_started', () => {
+                isRecording = true;
+                isPaused = false;
+                document.getElementById("recordBtn").innerText = "停止录音";
+                document.getElementById("recordBtn").classList.add("stop");
+                document.getElementById("recordBtn").classList.remove("paused");
+                document.getElementById("pauseBtn").disabled = false;
+                document.getElementById("pauseBtn").innerText = "暂停";
+                document.getElementById("recordTip").innerHTML = '<span class="recording">● 正在录音，边说边转写...</span>';
+            });
+            socket.on('asr_stopped', resetRecordUI);
+        }
+
+        const stream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+                channelCount: 1,
+                echoCancellation: true,
+                noiseSuppression: true
+            }
+        });
+
+        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        actualSampleRate = audioContext.sampleRate;
+        const source = audioContext.createMediaStreamSource(stream);
+        const processor = audioContext.createScriptProcessor(4096, 1, 1);
+        const muteGain = audioContext.createGain();
+        muteGain.gain.value = 0;
+
+        source.connect(processor);
+        processor.connect(muteGain);
+        muteGain.connect(audioContext.destination);
+
+        socket.emit('start_asr');
+
+        processor.onaudioprocess = function(e){
+            if(!isRecording || !socket.connected) return;
+
+            const input = e.inputBuffer.getChannelData(0);
+
+            // 暂停时持续发送静音帧，避免服务端因长时间无音频断开
+            if(isPaused){
+                const silenceLength = Math.max(
+                    1600,
+                    Math.round(input.length / actualSampleRate * 16000)
+                );
+                const silencePCM = floatTo16PCM(new Float32Array(silenceLength));
+                socket.emit('audio_chunk', arrayBufferToBase64(silencePCM));
+                return;
+            }
+
+            const resampled = downsampleBuffer(input, actualSampleRate, 16000);
+            const pcmBuffer = floatTo16PCM(resampled);
+            socket.emit('audio_chunk', arrayBufferToBase64(pcmBuffer));
+        };
+
+        mediaRecorder = { stream, processor, source, muteGain };
+        liveFullText = "";
+        livePartialText = "";
+        document.getElementById("liveTranscript").innerText = "";
+
+    } catch(e) {
+        resetRecordUI();
+        showError("无法访问麦克风：" + e.message + "。请确认使用 http://127.0.0.1:5000 访问，并允许麦克风权限。");
+    }
+}
+
+function resetRecordUI(){
+    isRecording = false;
+    isPaused = false;
+    const recordBtn = document.getElementById("recordBtn");
+    const pauseBtn = document.getElementById("pauseBtn");
+    recordBtn.innerText = "开始录音";
+    recordBtn.classList.remove("stop", "paused");
+    pauseBtn.disabled = true;
+    pauseBtn.innerText = "暂停";
+    document.getElementById("recordTip").innerText = "录音结束，可点击生成会议摘要";
+}
+
+function stopRecord(){
+    if(mediaRecorder){
+        try{
+            mediaRecorder.processor.disconnect();
+            mediaRecorder.source.disconnect();
+            mediaRecorder.muteGain.disconnect();
+            mediaRecorder.stream.getTracks().forEach(t => t.stop());
+        }catch(e){}
+        mediaRecorder = null;
+    }
+    if(audioContext){
+        audioContext.close().catch(() => {});
+        audioContext = null;
+    }
+    if(socket && socket.connected){
+        socket.emit('stop_asr');
+    }
+    if(livePartialText){
+        liveFullText += livePartialText;
+        livePartialText = "";
+        document.getElementById("liveTranscript").innerText = liveFullText;
+    }
+    resetRecordUI();
+}
+
+function handleAsrResult(data){
+    if(data.type === "partial"){
+        livePartialText = data.text || "";
+        document.getElementById("liveTranscript").innerText = liveFullText + livePartialText;
+        const box = document.getElementById("liveTranscript");
+        box.scrollTop = box.scrollHeight;
+    }else if(data.type === "final"){
+        if(data.full){
+            liveFullText = data.full;
+        }else{
+            liveFullText += data.text || "";
+        }
+        livePartialText = "";
+        document.getElementById("liveTranscript").innerText = liveFullText;
+        const box = document.getElementById("liveTranscript");
+        box.scrollTop = box.scrollHeight;
+    }
+}
+
+// 从实时录音结果生成摘要
+async function genSummaryFromLive(){
+    const text = document.getElementById("liveTranscript").innerText.trim();
+    if(!text){ showError("请先录音获取转写文本"); return; }
+
+    hideError();
+    document.getElementById("loading").classList.add("active");
+    document.getElementById("loadingText").innerText = "正在生成摘要与待办事项...";
+
+    try{
+        const res = await fetch("/api/regenerate", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                transcript: text,
+                length: document.getElementById("micLengthLevel").value
+            })
+        });
+        const data = await res.json();
+        if(data.code !== 200){ showError("生成失败：" + data.msg); return; }
+
+        // 组装结果
+        const result = {
+            transcript: text,
+            summary: data.summary,
+            todos: data.todos,
+            topic: data.topic,
+            filename: "麦克风实时录音",
+            stats: {
+                audio_duration: 0,
+                asr_time: 0,
+                summary_time: data.summary_time,
+                total_time: data.summary_time
+            }
+        };
+        currentResult = result;
+        renderResult(result);
+
+        // 保存历史
+        saveRecordToHistory(result);
+        loadHistory();
+
+    }catch(e){
+        showError("网络异常：" + e.message);
+    }finally{
+        document.getElementById("loading").classList.remove("active");
+    }
+}
+
+async function saveRecordToHistory(record){
+    try{
+        const res = await fetch("/api/history/save_live", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(record)
+        });
+        const data = await res.json();
+        if(data.code !== 200){
+            console.error("保存实时会议历史失败：", data.msg);
+        }
+    }catch(e){
+        console.error("保存实时会议历史异常：", e);
+    }
+}
+
+// ========== 公共功能 ==========
+async function regenerateSummary(){
+    if(!currentResult || !currentResult.transcript){
+        showError("请先生成转写文本");
+        return;
+    }
+    const length = document.getElementById("reLengthLevel").value;
+
+    try{
+        const res = await fetch("/api/regenerate", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({
+                transcript: currentResult.transcript,
+                length: length
+            })
+        });
+        const data = await res.json();
+        if(data.code !== 200){ showError("生成失败：" + data.msg); return; }
+
+        currentResult.topic = data.topic;
+        currentResult.summary = data.summary;
+        currentResult.todos = data.todos;
+        currentResult.stats.summary_time = data.summary_time;
+
+        renderResult(currentResult);
+        loadHistory();
+    }catch(e){
+        showError("网络异常：" + e.message);
+    }
+}
+
+function renderResult(data){
+    document.getElementById("resultCard").style.display = "block";
+    document.getElementById("transcript").innerText = formatTranscript(data.transcript);
+    document.getElementById("summary").innerText = data.summary;
+
+    document.getElementById("statDuration").innerText = data.stats.audio_duration || 0;
+    document.getElementById("statAsr").innerText = data.stats.asr_time || 0;
+    document.getElementById("statSummary").innerText = data.stats.summary_time;
+    document.getElementById("statTotal").innerText = data.stats.total_time || data.stats.summary_time;
+
+    const todoUl = document.getElementById("todoList");
+    todoUl.innerHTML = "";
+    if(data.todos && data.todos.length > 0){
+        data.todos.forEach(item => {
+            const li = document.createElement("li");
+            li.innerText = item;
+            todoUl.appendChild(li);
+        });
+    }else{
+        todoUl.innerHTML = "<li>未提取到明确待办事项</li>";
+    }
+}
+
+function formatTranscript(text){
+    return text
+        .replace(/([。！？])/g, "$1\n")
+        .replace(/\n{2,}/g, "\n")
+        .trim();
+}
+
+function copyText(type){
+    let text = "";
+    if(type === "transcript") text = document.getElementById("transcript").innerText;
+    if(type === "summary") text = document.getElementById("summary").innerText;
+    if(type === "todos") text = document.getElementById("todoList").innerText;
+    if(type === "liveTranscript") text = document.getElementById("liveTranscript").innerText;
+    navigator.clipboard.writeText(text).then(()=>{
+        alert("已复制到剪贴板");
+    });
+}
+function clearLiveText() {
+    const box = document.getElementById('liveTranscript');
+    if (!box.innerText.trim()) {
+        return;
+    }
+
+    if (!confirm('确定清除当前实时转写文本吗？')) {
+        return;
+    }
+
+    box.innerText = '';
+    liveFullText = '';
+    livePartialText = '';
+}
+
+
+function exportTxt(){
+    if(!currentResult) return;
+    const content = `会议主题：${currentResult.topic || "未命名会议"}
+来源文件：${currentResult.filename || "未知"}
+音频时长：${currentResult.stats.audio_duration || 0} 秒
+处理时间：${new Date().toLocaleString()}
+
+【转写原文】
+${currentResult.transcript}
+
+【会议摘要】
+${currentResult.summary}
+
+【待办事项】
+${currentResult.todos.join("\n")}
+`;
+    downloadFile(content, "会议记录.txt", "text/plain");
+}
+
+function exportMd(){
+    if(!currentResult) return;
+    const content = `# ${currentResult.topic || "未命名会议"}
+- 来源文件：${currentResult.filename || "未知"}
+- 音频时长：${currentResult.stats.audio_duration || 0} 秒
+- 处理时间：${new Date().toLocaleString()}
+
+## 转写原文
+${currentResult.transcript}
+
+## 会议摘要
+${currentResult.summary}
+
+## 待办事项
+${currentResult.todos.map(t => "- " + t).join("\n")}
+`;
+    downloadFile(content, "会议记录.md", "text/markdown");
+}
+
+function downloadFile(content, filename, type){
+    const blob = new Blob([content], {type: type + ";charset=utf-8"});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+async function loadHistory(){
+    const res = await fetch("/api/history");
+    const data = await res.json();
+    const list = document.getElementById("historyList");
+    if(!data.data || data.data.length === 0){
+        list.innerHTML = '<div class="history-empty">暂无历史记录</div>';
+        return;
+    }
+    list.innerHTML = "";
+    data.data.forEach(item => {
+        const div = document.createElement("div");
+        div.className = "history-item";
+        div.dataset.keyword = (item.transcript + item.summary + item.topic).toLowerCase();
+        div.innerHTML = `
+            <button class="del-btn" onclick="deleteHistory(event, ${item.id})">×</button>
+            <div class="topic">${item.topic || "未命名会议"}</div>
+            <div class="meta">${item.time} · ${item.filename}</div>
+            <div class="preview">${item.summary}</div>
+        `;
+        div.onclick = (e) => {
+            if(e.target.classList.contains("del-btn")) return;
+            currentResult = item;
+            renderResult(item);
+            window.scrollTo({top:0, behavior:"smooth"});
+        };
+        list.appendChild(div);
+    });
+}
+
+async function deleteHistory(e, id){
+    e.stopPropagation();
+    if(!confirm("确定删除这条记录吗？")) return;
+    await fetch("/api/history/delete", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({id: id})
+    });
+    loadHistory();
+}
+
+async function clearAllHistory(){
+    if(!confirm("确定清空全部历史记录吗？此操作不可恢复。")) return;
+    await fetch("/api/history/clear", {method:"POST"});
+    loadHistory();
+}
+
+function filterHistory(){
+    const keyword = document.getElementById("searchInput").value.trim().toLowerCase();
+    const items = document.querySelectorAll(".history-item");
+    items.forEach(item => {
+        if(item.dataset.keyword.includes(keyword)){
+            item.style.display = "block";
+        }else{
+            item.style.display = "none";
+        }
+    });
+}
+
+function showError(msg){
+    const tip = document.getElementById("errorTip");
+    tip.innerText = msg;
+    tip.classList.add("active");
+}
+function hideError(){
+    document.getElementById("errorTip").classList.remove("active");
+}
+
+window.onload = function(){
+    loadHistory();
+}
+</script>
+
+<script>
+/* ============================================================
+   界面增强脚本（新增，不改动上面任何业务函数与接口）
+   ============================================================ */
+
+/* ---------- 主题 ---------- */
+const THEME_KEY = "meeting-theme";
+
+function applyTheme(theme){
+    document.documentElement.setAttribute("data-theme", theme);
+    try{ localStorage.setItem(THEME_KEY, theme); }catch(e){}
+    const label = document.querySelector("#themeToggle .theme-label");
+    if(label) label.innerText = theme === "dark" ? "浅色模式" : "深色模式";
+}
+
+function toggleTheme(){
+    const now = document.documentElement.getAttribute("data-theme");
+    applyTheme(now === "dark" ? "light" : "dark");
+}
+
+(function initTheme(){
+    let saved = null;
+    try{ saved = localStorage.getItem(THEME_KEY); }catch(e){}
+    applyTheme(saved === "dark" ? "dark" : "light");
+})();
+
+/* ---------- 视图切换 ---------- */
+function switchView(view){
+    document.querySelectorAll(".nav-item").forEach(btn => {
+        btn.classList.toggle("active", btn.dataset.view === view);
+    });
+    document.querySelectorAll(".view").forEach(v => {
+        v.classList.toggle("active", v.id === "view-" + view);
+    });
+    if(view === "history"){
+        try{ loadHistory(); }catch(e){}
+    }
+    closeSidebar();
+}
+
+function toggleSidebar(){
+    document.getElementById("sidebar").classList.toggle("open");
+    document.getElementById("sidebarMask").classList.toggle("active");
+}
+
+function closeSidebar(){
+    document.getElementById("sidebar").classList.remove("open");
+    document.getElementById("sidebarMask").classList.remove("active");
+}
+
+/* ---------- 顶栏保存 ---------- */
+async function saveCurrentMeeting(){
+    if(!currentResult){ showError("暂无可保存的会议内容"); return; }
+    await saveRecordToHistory(currentResult);
+    await loadHistory();
+    alert("已保存到历史会议");
+}
+
+/* ---------- 转写面板随 Tab 联动 ---------- */
+document.querySelectorAll(".tab-item").forEach(tab => {
+    tab.addEventListener("click", () => {
+        const isMic = tab.dataset.tab === "mic";
+        const paneFile = document.getElementById("pane-file");
+        const paneLive = document.getElementById("pane-live");
+        const toolsFile = document.getElementById("paneToolsFile");
+        const toolsLive = document.getElementById("paneToolsLive");
+        if(paneFile) paneFile.classList.toggle("active", !isMic);
+        if(paneLive) paneLive.classList.toggle("active", isMic);
+        if(toolsFile) toolsFile.style.display = isMic ? "none" : "flex";
+        if(toolsLive) toolsLive.style.display = isMic ? "flex" : "none";
+    });
+});
+
+/* ---------- 关键词提取与高亮 ---------- */
+const STOP_WORDS = new Set([
+    "我们","你们","他们","大家","这个","那个","什么","就是","然后","因为","所以","可以","没有",
+    "一个","这些","那些","还是","如果","但是","现在","已经","需要","进行","方面","问题","时候",
+    "一样","知道","觉得","应该","可能","这样","那样","的话","一下","这么","那么","以及","其中",
+    "其他","并且","而且","或者","不过","其实","今天","明天","能够","一定","非常","比较","关于",
+    "对于","通过","按照","包括","目前","开始","继续","觉得","东西","事情","地方","感觉"
+]);
+
+function extractKeywords(text, limit){
+    if(!text) return [];
+    const segments = text.match(/[\u4e00-\u9fa5]{2,}/g) || [];
+    const counter = new Map();
+
+    segments.forEach(seg => {
+        for(let size = 2; size <= 4; size++){
+            for(let i = 0; i + size <= seg.length; i++){
+                const word = seg.substr(i, size);
+                if(STOP_WORDS.has(word)) continue;
+                if(size === 2 && word[0] === word[1]) continue;
+                counter.set(word, (counter.get(word) || 0) + 1);
+            }
+        }
+    });
+
+    const sorted = [...counter.entries()]
+        .filter(([, count]) => count >= 2)
+        .sort((a, b) => b[1] - a[1] || b[0].length - a[0].length);
+
+    const picked = [];
+    sorted.forEach(([word, count]) => {
+        if(picked.length >= (limit || 8)) return;
+        if(picked.some(p => p.word.includes(word) || word.includes(p.word))) return;
+        picked.push({word, count});
+    });
+    return picked;
+}
+
+function renderKeywords(keywords){
+    const box = document.getElementById("keywordList");
+    if(!box) return;
+    if(!keywords || keywords.length === 0){
+        box.innerHTML = '<span class="muted-sm">生成摘要后自动提取关键词</span>';
+        return;
+    }
+    box.innerHTML = keywords
+        .map(k => `<span class="chip">${k.word}<b>${k.count}</b></span>`)
+        .join("");
+}
+
+function escapeHtml(str){
+    return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+}
+
+function highlightText(text, keywords){
+    if(!text) return "";
+    let html = escapeHtml(text);
+    (keywords || []).forEach(k => {
+        const safe = escapeHtml(k.word).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+        html = html.replace(new RegExp(safe, "g"), m => `<mark>${m}</mark>`);
+    });
+    return html;
+}
+
+/* 监听转写文本变化，自动提取关键词并高亮 */
+const transcriptBox = document.getElementById("transcript");
+let lastHighlightedText = "";
+
+if(transcriptBox){
+    new MutationObserver(() => {
+        const text = transcriptBox.textContent || "";
+        if(text === lastHighlightedText) return;
+        if(!text.trim()){
+            lastHighlightedText = "";
+            renderKeywords([]);
+            return;
+        }
+        const keywords = extractKeywords(text, 8);
+        renderKeywords(keywords);
+        lastHighlightedText = text;
+        transcriptBox.innerHTML = highlightText(text, keywords);
+    }).observe(transcriptBox, {childList:true, characterData:true, subtree:true});
+}
+
+/* 会议主题同步到顶栏 */
+const summaryBox = document.getElementById("summary");
+if(summaryBox){
+    new MutationObserver(() => {
+        const title = document.getElementById("meetingTitle");
+        if(title && currentResult && currentResult.topic){
+            title.innerText = currentResult.topic;
+        }
+    }).observe(summaryBox, {childList:true, characterData:true, subtree:true});
+}
+
+/* 清除当前（文件模式）转写文本，仅影响界面展示 */
+function clearCurrentTranscript(){
+    const box = document.getElementById("transcript");
+    if(!box || !box.innerText.trim()) return;
+    if(!confirm("确定清除当前转写文本吗？")) return;
+    lastHighlightedText = "";
+    box.innerText = "";
+    renderKeywords([]);
+}
+</script>
+</body>
+</html>
