@@ -1,0 +1,12 @@
+# 统一换行符，避免 Windows 提交后 diff 全变
+* text=auto
+
+*.py text eol=lf
+*.md text eol=lf
+*.html text eol=lf
+*.txt text eol=lf
+*.json text eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
